@@ -163,3 +163,21 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "networkPolicy.dnsEgress.to must name at least one peer: an empty list allows every destination on 53"
+
+  - it: refuses a non-map dnsEgress that is true
+    values:
+      - ../ci/01-defaults.yaml
+    set:
+      networkPolicy.dnsEgress: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "networkPolicy.dnsEgress must be a map of enabled, fullnameOverride and to: remove a consumer's own non-map key before its values reach the library"
+
+  - it: refuses a non-map dnsEgress that is false
+    values:
+      - ../ci/01-defaults.yaml
+    set:
+      networkPolicy.dnsEgress: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "networkPolicy.dnsEgress must be a map of enabled, fullnameOverride and to: remove a consumer's own non-map key before its values reach the library"

@@ -11,6 +11,7 @@ reference.
 | Helm | ≥ 3.12 | https://helm.sh/docs/intro/install/ |
 | helm-unittest plugin | ≥ 1.0 | `helm plugin install https://github.com/helm-unittest/helm-unittest` |
 | kubeconform | any | `brew install kubeconform` |
+| yq (mikefarah) | ≥ 4 | `brew install yq` |
 | task | any | `brew install go-task` |
 
 ## Setup (once)

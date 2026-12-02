@@ -17,6 +17,8 @@ tasks:
     desc: Lint the library chart
     cmds:
       - helm lint {{.CHART_DIR}}
+      # An exported dnsEgress clashes with a consumer's own non-map key on every render.
+      - yq -e '.exports.defaults.networkPolicy | has("dnsEgress") | not' {{.CHART_DIR}}/values.yaml
 
   unit-test:
     desc: Run helm-unittest suites

@@ -16,17 +16,23 @@ Presets select networkPolicy.podSelector, or the workload's own pods when it is 
   "raw"        true
   "context"    $) }}
 {{- end }}
-{{- if $np.dnsEgress.enabled }}
-{{- if not $np.dnsEgress.to }}
+{{- if not (or (kindIs "invalid" $np.dnsEgress) (kindIs "map" $np.dnsEgress)) }}
+{{- fail "networkPolicy.dnsEgress must be a map of enabled, fullnameOverride and to: remove a consumer's own non-map key before its values reach the library" }}
+{{- end }}
+{{- $dns := $np.dnsEgress | default dict }}
+{{- if $dns.enabled }}
+{{- $to := list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "kube-system")) "podSelector" (dict "matchLabels" (dict "k8s-app" "kube-dns"))) }}
+{{- if hasKey $dns "to" }}{{- $to = $dns.to }}{{- end }}
+{{- if not $to }}
 {{- fail "networkPolicy.dnsEgress.to must name at least one peer: an empty list allows every destination on 53" }}
 {{- end }}
 {{ include "library._crdResource" (dict
   "name"       "dns-egress"
-  "res"        (dict "fullnameOverride" $np.dnsEgress.fullnameOverride "spec" (dict
+  "res"        (dict "fullnameOverride" ($dns.fullnameOverride | default "") "spec" (dict
                   "podSelector" (include "library.policyPodSelector" $ | fromYaml)
                   "policyTypes" (list "Egress")
                   "egress" (list (dict
-                    "to" $np.dnsEgress.to
+                    "to" $to
                     "ports" (list (dict "port" 53 "protocol" "UDP") (dict "port" 53 "protocol" "TCP"))))))
   "kind"       "NetworkPolicy"
   "apiVersion" "networking.k8s.io/v1"

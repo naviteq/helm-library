@@ -328,6 +328,8 @@ Alert rules, scrape targets and Grafana dashboards. `monitoring.system` picks th
 | `networkPolicy.dnsEgress.to` | DNS peers; must not be empty | kube-dns in kube-system |
 | `networkPolicy.policies` | One NetworkPolicy per key; `.spec` passed through tpl | `{}` |
 
+The `networkPolicy.dnsEgress` defaults above are applied by the template and are not part of `exports.defaults`, so a consumer's own non-map `networkPolicy.dnsEgress`, such as a bool, causes no coalesce warning. The consumer must remove that key before its values reach `library.app` or `library.networkPolicies`, where any non-map value fails the render.
+
 ### Helpers
 
 `library.cloudSecretName` builds a cloud secret name from a dict `style` (`path` → `/a/b`, `flat` → `a-b`) and `segments`, for secret stores that reject slashes.
