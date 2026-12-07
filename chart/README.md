@@ -188,6 +188,27 @@ Set `statefulSet.enabled: true` to use a StatefulSet instead of a Deployment. Al
 | `statefulSet.persistentVolumeClaimRetentionPolicy` | PVC retention policy (k8s 1.23+) | `{}` |
 | `statefulSet.volumeClaimTemplates` | PVC templates; include `mountPath` for container mounts | `[]` |
 
+### Job
+
+Set `job.enabled: true` to render a one-shot Job instead of a Deployment; `library.app` then skips the Service, HPA and PDB.
+
+A Job's pod template is immutable, so the library names the Job `<fullname>-<hash>`. The 8-character hash covers the rendered Job spec except the fields Kubernetes lets you patch (`backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `parallelism`). The fullname is truncated to keep the name within 63 characters.
+
+- A change to what the Job runs (image, command, args, env, volumes, `completions`, …) produces a new name. Helm or Argo CD creates the new Job, which runs once, and prunes the old one.
+- A new chart or app version alone does not change the name. The pod template carries only `app.kubernetes.io/name`, `app.kubernetes.io/instance`, `app.kubernetes.io/managed-by` and `podLabels`: no `helm.sh/chart`, no `app.kubernetes.io/version`, no `helm.sh/revision` annotation. The Job object itself keeps the standard labels.
+- Select Job pods by labels, not by Job name: the name changes whenever the work does.
+- Under Argo CD, leave `job.ttlSecondsAfterFinished` empty. Argo recreates a Job that the TTL controller deleted, and the work runs again.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `job.enabled` | Render a Job instead of a Deployment | `false` |
+| `job.restartPolicy` | `OnFailure` or `Never` | `OnFailure` |
+| `job.backoffLimit` | Retries before the Job is marked failed | `""` |
+| `job.activeDeadlineSeconds` | Wall-clock limit for the whole Job | `""` |
+| `job.ttlSecondsAfterFinished` | Seconds after completion before the Job is deleted | `""` |
+| `job.completions` | Successful pods required to complete the Job | `""` |
+| `job.parallelism` | Maximum pods running at once | `""` |
+
 ### ConfigMaps
 
 Dict-keyed. Each key creates one ConfigMap named `<fullname>-<key>`.
@@ -281,14 +302,15 @@ A single managed Secret per release.
 |-----------|-------------|---------|
 | `serviceAccount.create` | Create a ServiceAccount | `false` |
 | `serviceAccount.name` | Name (auto-generated when `create: true` and empty) | `""` |
-| `serviceAccount.automountServiceAccountToken` | Auto-mount the service account token | `false` |
+| `serviceAccount.automountServiceAccountToken` | Auto-mount the service account token; set on the ServiceAccount and the pod spec only when `create` is `true` | `false` |
 | `serviceAccount.annotations` | Additional annotations | `{}` |
 | `serviceAccount.labels` | Additional labels | `{}` |
 
 > `automountServiceAccountToken` defaults to `false`: a workload gets no API credentials unless it
 > asks for them. **If your application calls the Kubernetes API, set it to `true`** — otherwise the
 > token is absent at runtime and API calls fail. This applies only where `serviceAccount.create` is
-> `true`; the pod spec itself sets no automount field, so a pre-existing ServiceAccount keeps
+> `true`: the value is then set on both the ServiceAccount and the pod spec, so the two always agree.
+> With `create: false` the pod spec sets no automount field, so a pre-existing ServiceAccount keeps
 > whatever its own manifest declares.
 
 ### RBAC
@@ -302,47 +324,45 @@ A single managed Secret per release.
 | `rbac.annotations` | Additional annotations | `{}` |
 | `rbac.labels` | Additional labels | `{}` |
 
-### ServiceMonitor
+### Monitoring
+
+Alert rules, scrape targets and Grafana dashboards. `monitoring.system` picks the operator CRDs: `prometheus` renders PrometheusRule, ServiceMonitor and PodMonitor; `victoriametrics` renders VMRule, VMServiceScrape and VMPodScrape. Each dict key becomes `<fullname>-<key>` unless the entry sets `fullnameOverride`.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `serviceMonitor.enabled` | Deploy a Prometheus Operator ServiceMonitor | `false` |
-| `serviceMonitor.namespace` | Namespace where Prometheus is running | `""` |
-| `serviceMonitor.labels` | Additional labels | `{}` |
-| `serviceMonitor.annotations` | Additional annotations | `{}` |
-| `serviceMonitor.jobLabel` | Label on the target service used as the Prometheus job name | `""` |
-| `serviceMonitor.honorLabels` | Honor metric labels on collisions | `false` |
-| `serviceMonitor.interval` | Scrape interval | `""` |
-| `serviceMonitor.scrapeTimeout` | Scrape timeout | `""` |
-| `serviceMonitor.port` | Port to scrape | `http` |
-| `serviceMonitor.path` | Metrics path | `/metrics` |
-| `serviceMonitor.metricRelabelings` | Metric relabeling rules | `[]` |
-| `serviceMonitor.relabelings` | General relabeling rules | `[]` |
-| `serviceMonitor.selector` | Prometheus instance selector labels | `{}` |
-| `serviceMonitor.namespaceSelector` | Namespace selector | `{}` |
+| `monitoring.system` | `prometheus` or `victoriametrics` | `prometheus` |
+| `monitoring.alertRules` | One rule resource per key. `groups` is emitted verbatim (no tpl), so `{{ $labels.x }}` stays literal; `groupsTemplate` names a consumer template that renders `groups:` | `{}` |
+| `monitoring.serviceScrapes` | One ServiceMonitor or VMServiceScrape per key; `.spec` passed through | `{}` |
+| `monitoring.podScrapes` | One PodMonitor or VMPodScrape per key; `.spec` passed through | `{}` |
+| `monitoring.dashboards` | One ConfigMap per key from `files` (glob in the consumer chart) and/or `json` (inline); optional `folder`, `namespace` | `{}` |
+| `monitoring.dashboardLabels` | Labels the Grafana sidecar selects by | `{grafana_dashboard: "1"}` |
+| `monitoring.dashboardFolder` | Default folder for every dashboard | `""` |
+| `monitoring.dashboardFolderAnnotation` | Annotation the sidecar reads the folder from | `grafana_dashboard_folder` |
 
-### PodMonitor
+### Network policies
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `podMonitor.enabled` | Deploy a Prometheus Operator PodMonitor | `false` |
-| `podMonitor.namespace` | Namespace where Prometheus is running | `""` |
-| `podMonitor.jobLabel` | Job label | `""` |
-| `podMonitor.port` | Port to scrape | `http` |
-| `podMonitor.path` | Metrics path | `/metrics` |
-| `podMonitor.interval` | Scrape interval | `30s` |
-| `podMonitor.scrapeTimeout` | Scrape timeout | `10s` |
-| `podMonitor.labels` | Additional labels | `{}` |
-| `podMonitor.relabelings` | General relabeling rules | `{}` |
-| `podMonitor.metricRelabelings` | Metric relabeling rules | `[]` |
-| `podMonitor.namespaceSelector` | Namespace selector | `{}` |
-| `podMonitor.selector` | Pod selector | `{}` |
+| `networkPolicy.podSelector` | Pods the presets select; empty means the workload selector labels | `{}` |
+| `networkPolicy.defaultDeny` | Render `<fullname>-default-deny` (Ingress and Egress) | `false` |
+| `networkPolicy.dnsEgress.enabled` | Render `<fullname>-dns-egress` (or `dnsEgress.fullnameOverride`), allowing 53/UDP and 53/TCP to `dnsEgress.to` | `false` |
+| `networkPolicy.dnsEgress.fullnameOverride` | Literal name for the dns-egress policy instead of `<fullname>-dns-egress`; not passed through tpl, so it must already be a valid DNS-1123 name | `""` |
+| `networkPolicy.dnsEgress.to` | DNS peers; must not be empty | kube-dns in kube-system |
+| `networkPolicy.policies` | One NetworkPolicy per key; `.spec` passed through tpl | `{}` |
+
+The `networkPolicy.dnsEgress` defaults above are applied by the template and are not part of `exports.defaults`, so a consumer's own non-map `networkPolicy.dnsEgress`, such as a bool, causes no coalesce warning. The consumer must remove that key before its values reach `library.app` or `library.networkPolicies`, where any non-map value fails the render.
+
+### Helpers
+
+`library.cloudSecretName` builds a cloud secret name from a dict `style` (`path` → `/a/b`, `flat` → `a-b`) and `segments`, for secret stores that reject slashes.
 
 ---
 
 ## External Secrets Operator (ESO)
 
 All ESO resources are disabled by default (empty dict = no resources rendered). Each dict key becomes the resource name suffix: `<fullname>-<key>`. Every entry accepts `.labels`, `.annotations`, and `.spec`.
+
+ExternalSecrets render the fields the ESO CRDs default server-side — `target.creationPolicy: Owner`, `target.deletionPolicy: Retain`, and `conversionStrategy`, `decodingStrategy`, `metadataPolicy`, `nullBytePolicy` on `data[].remoteRef`, `dataFrom[].extract` and (the first two) `dataFrom[].find` — so Argo CD reports no drift. A value the entry sets explicitly wins.
 
 ref: https://external-secrets.io/latest/
 

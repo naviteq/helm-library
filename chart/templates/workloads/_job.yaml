@@ -1,10 +1,15 @@
+{{/* A Job's template is immutable, so the name carries a hash of everything that cannot be patched:
+a change to the work makes a new Job and Helm prunes the old one. Mutable fields stay out of the hash. */}}
 {{- define "library.job" -}}
+{{- $spec := include "library._jobSpec" (dict "context" . "immutable" true) }}
+{{- $hash := omit ($spec | fromYaml) "backoffLimit" "activeDeadlineSeconds" "ttlSecondsAfterFinished" "parallelism" | toJson | sha256sum | trunc 8 }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  {{- include "library._workloadMetadata" . | nindent 2 }}
-spec: {{- include "library._jobSpec" (dict "context" . "immutable" true) | nindent 2 }}
+  name: {{ printf "%s-%s" (include "common.names.fullname" . | trunc 54 | trimSuffix "-") $hash }}
+  {{- include "library._workloadMetadataBody" . | nindent 2 }}
+spec: {{- $spec | nindent 2 }}
 {{- end -}}
 
 {{- define "library.cronJob" -}}
@@ -61,6 +66,10 @@ template: {{- include "library.podTemplate" (dict "context" . "restartPolicy" .V
 
 {{- define "library._workloadMetadata" -}}
 name: {{ include "common.names.fullname" . }}
+{{ include "library._workloadMetadataBody" . }}
+{{- end -}}
+
+{{- define "library._workloadMetadataBody" -}}
 namespace: {{ include "common.names.namespace" . | quote }}
 labels: {{- include "common.labels.standard" . | nindent 2 }}
   {{- if .Values.labels }}

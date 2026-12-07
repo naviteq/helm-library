@@ -1,5 +1,5 @@
 {{/* Pod template shared by every workload kind; the caller nindents it under its own template key.
-Takes a dict: context, restartPolicy, volumeClaimTemplates (StatefulSet), immutable (Job: no revision annotation). */}}
+Takes a dict: context, restartPolicy, volumeClaimTemplates (StatefulSet), immutable (Job: no revision annotation, no version labels). */}}
 {{- define "library.podTemplate" -}}
 {{- $pvcs := .volumeClaimTemplates | default list -}}
 {{- $restartPolicy := .restartPolicy | default "" -}}
@@ -16,7 +16,13 @@ metadata:
     helm.sh/revision: {{ .Release.Revision | quote }}
     {{- end }}
   {{- end }}
+  {{- if $immutable }}
+  {{- /* No chart or app version: they change per release without changing the work. */}}
+  labels: {{- include "common.labels.matchLabels" . | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- else }}
   labels: {{- include "common.labels.standard" . | nindent 4 }}
+  {{- end }}
     {{- if .Values.podLabels }}
     {{- include "common.tplvalues.render" (dict "value" .Values.podLabels "context" $) | nindent 4 }}
     {{- end }}
@@ -200,5 +206,8 @@ spec:
   terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
   {{- end }}
   serviceAccountName: {{ include "library.serviceAccountName" . }}
+  {{- if .Values.serviceAccount.create }}
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+  {{- end }}
 {{- end }}
 {{- end -}}
