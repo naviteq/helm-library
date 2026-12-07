@@ -188,6 +188,27 @@ Set `statefulSet.enabled: true` to use a StatefulSet instead of a Deployment. Al
 | `statefulSet.persistentVolumeClaimRetentionPolicy` | PVC retention policy (k8s 1.23+) | `{}` |
 | `statefulSet.volumeClaimTemplates` | PVC templates; include `mountPath` for container mounts | `[]` |
 
+### Job
+
+Set `job.enabled: true` to render a one-shot Job instead of a Deployment; `library.app` then skips the Service, HPA and PDB.
+
+A Job's pod template is immutable, so the library names the Job `<fullname>-<hash>`. The 8-character hash covers the rendered Job spec except the fields Kubernetes lets you patch (`backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `parallelism`). The fullname is truncated to keep the name within 63 characters.
+
+- A change to what the Job runs (image, command, args, env, volumes, `completions`, …) produces a new name. Helm or Argo CD creates the new Job, which runs once, and prunes the old one.
+- A new chart or app version alone does not change the name. The pod template carries only `app.kubernetes.io/name`, `app.kubernetes.io/instance`, `app.kubernetes.io/managed-by` and `podLabels`: no `helm.sh/chart`, no `app.kubernetes.io/version`, no `helm.sh/revision` annotation. The Job object itself keeps the standard labels.
+- Select Job pods by labels, not by Job name: the name changes whenever the work does.
+- Under Argo CD, leave `job.ttlSecondsAfterFinished` empty. Argo recreates a Job that the TTL controller deleted, and the work runs again.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `job.enabled` | Render a Job instead of a Deployment | `false` |
+| `job.restartPolicy` | `OnFailure` or `Never` | `OnFailure` |
+| `job.backoffLimit` | Retries before the Job is marked failed | `""` |
+| `job.activeDeadlineSeconds` | Wall-clock limit for the whole Job | `""` |
+| `job.ttlSecondsAfterFinished` | Seconds after completion before the Job is deleted | `""` |
+| `job.completions` | Successful pods required to complete the Job | `""` |
+| `job.parallelism` | Maximum pods running at once | `""` |
+
 ### ConfigMaps
 
 Dict-keyed. Each key creates one ConfigMap named `<fullname>-<key>`.
@@ -281,14 +302,15 @@ A single managed Secret per release.
 |-----------|-------------|---------|
 | `serviceAccount.create` | Create a ServiceAccount | `false` |
 | `serviceAccount.name` | Name (auto-generated when `create: true` and empty) | `""` |
-| `serviceAccount.automountServiceAccountToken` | Auto-mount the service account token | `false` |
+| `serviceAccount.automountServiceAccountToken` | Auto-mount the service account token; set on the ServiceAccount and the pod spec only when `create` is `true` | `false` |
 | `serviceAccount.annotations` | Additional annotations | `{}` |
 | `serviceAccount.labels` | Additional labels | `{}` |
 
 > `automountServiceAccountToken` defaults to `false`: a workload gets no API credentials unless it
 > asks for them. **If your application calls the Kubernetes API, set it to `true`** — otherwise the
 > token is absent at runtime and API calls fail. This applies only where `serviceAccount.create` is
-> `true`; the pod spec itself sets no automount field, so a pre-existing ServiceAccount keeps
+> `true`: the value is then set on both the ServiceAccount and the pod spec, so the two always agree.
+> With `create: false` the pod spec sets no automount field, so a pre-existing ServiceAccount keeps
 > whatever its own manifest declares.
 
 ### RBAC

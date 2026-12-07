@@ -83,6 +83,7 @@ test-consumer/
     statefulset_test.yaml          # StatefulSet, volumeClaimTemplates, container mounts
     service_ingress_test.yaml      # Service, Ingress, PodDisruptionBudget
     rbac_test.yaml                 # ServiceAccount, Role, RoleBinding, ClusterRole, ClusterRoleBinding
+    service_account_token_test.yaml # Pod-level automountServiceAccountToken on every workload kind
     config_test.yaml               # ConfigMap, Secret, HorizontalPodAutoscaler
     external_secrets_test.yaml     # ESO: ExternalSecret, SecretStore, ClusterSecretStore, etc.
     keda_test.yaml                 # KEDA: ScaledObject, ScaledJob, TriggerAuthentication
@@ -91,7 +92,7 @@ test-consumer/
     gateway_test.yaml              # Gateway API: Gateway, HTTPRoute, TLSRoute, TCPRoute, GRPCRoute
     cronjob_test.yaml              # CronJob schedule, job spec, restart policy, workload-kind guard
     cronjob_scoped_test.yaml       # library.cronJob called per key against a scoped context
-    job_test.yaml                  # Job spec, restart policy, no revision annotation on the pod
+    job_test.yaml                  # Job spec, hashed name stable across chart versions, version-free pod labels
     monitoring_test.yaml           # Rule/scrape kinds per monitoring.system, verbatim rule templating, dashboards
     network_policy_test.yaml       # defaultDeny and dnsEgress presets, podSelector override, free-form policies
     cloud_secret_name_test.yaml    # library.cloudSecretName path and flat styles

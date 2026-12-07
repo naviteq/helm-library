@@ -804,7 +804,7 @@ exports:
       ##
       name: ""
 
-      ## @param serviceAccount.automountServiceAccountToken Auto-mount the ServiceAccountToken on the ServiceAccount created
+      ## @param serviceAccount.automountServiceAccountToken Auto-mount the ServiceAccountToken; set on the created ServiceAccount and its pod spec only when serviceAccount.create is true
       ## Off by default; set to true when pods using this serviceAccount call the Kubernetes API
       ##
       automountServiceAccountToken: false
